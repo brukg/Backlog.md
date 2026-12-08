@@ -47,6 +47,7 @@ interface TasksPageProps {
 	isLoading: boolean;
 	loadError?: Error | null;
 	hideEmptyColumns: boolean;
+	boardRows?: string[][];
 	dateFormat?: string;
 	onOpenTask: (task: Task) => void;
 	onNewTask: () => void;
@@ -90,6 +91,7 @@ export default function TasksPage({
 	isLoading,
 	loadError,
 	hideEmptyColumns,
+	boardRows,
 	dateFormat,
 	onOpenTask,
 	onNewTask,
@@ -316,6 +318,7 @@ export default function TasksPage({
 									availablePriorities={availablePriorities}
 									availableProjects={availableProjects}
 									hideEmptyColumns={hideEmptyColumns}
+									boardRows={boardRows}
 									dateFormat={dateFormat}
 									onCleanup={openCleanup}
 								/>

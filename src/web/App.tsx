@@ -667,6 +667,7 @@ export function AppContent({ overviewTask = false, onDependencyCleanup }: { over
       isLoading={isLoading}
       loadError={loadError}
       hideEmptyColumns={config?.hideEmptyColumns ?? false}
+      boardRows={config?.boardRows}
       dateFormat={config?.dateFormat}
       onOpenTask={handleOpenTask}
       onNewTask={handleNewTask}

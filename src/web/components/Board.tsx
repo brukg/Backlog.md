@@ -11,6 +11,7 @@ import {
 } from '../lib/lanes';
 import { collectArchivedMilestoneKeys } from '../utils/milestones';
 import { createStatusResolver, getTerminalStatus } from '../../utils/terminal-status';
+import { arrangeBoardRows } from '../../utils/board-rows';
 import { resolveTaskById } from '../../utils/task-id';
 import { useBrowserAccess } from '../contexts/BrowserAccessContext';
 import { type TaskNesting, useSubtaskLevels } from '../lib/task-nesting';
@@ -36,6 +37,8 @@ interface BoardProps {
   availablePriorities?: string[];
   availableProjects?: string[];
   hideEmptyColumns?: boolean;
+  /** Optional `board_rows` config: status columns shown in several rows. */
+  boardRows?: string[][];
   dateFormat?: string;
   /** Opens the cleanup dialog from the final column; absent without write access. */
   onCleanup?: () => void;
@@ -63,6 +66,7 @@ const Board: React.FC<BoardProps> = ({
   availablePriorities,
   availableProjects,
   hideEmptyColumns = false,
+  boardRows,
   dateFormat,
   onCleanup,
 }) => {
@@ -266,6 +270,8 @@ const Board: React.FC<BoardProps> = ({
     return statuses.filter((status) => groups.some((group) => group.get(status)?.length));
   }, [hideEmptyColumns, hiddenColumnsRevealed, statuses, visibleTasksByLane]);
 
+  const statusRows = useMemo(() => arrangeBoardRows(visibleStatuses, boardRows), [visibleStatuses, boardRows]);
+
   const cancelHiddenColumnsReveal = () => {
     if (revealHiddenColumnsTimer.current !== null) clearTimeout(revealHiddenColumnsTimer.current);
     revealHiddenColumnsTimer.current = null;
@@ -350,9 +356,9 @@ const Board: React.FC<BoardProps> = ({
     onSelectionDragChange: setIsSelectionDragging,
   } : undefined;
 
-  const renderColumns = (laneKey: string, targetMilestone?: string | null) => (
+  const renderColumnRow = (laneKey: string, targetMilestone: string | null | undefined, rowStatuses: string[]) => (
     <div className="grid grow grid-flow-col auto-cols-[minmax(11.5rem,1fr)] overflow-x-auto sm:auto-cols-[minmax(14rem,1fr)] lg:auto-cols-[minmax(16rem,1fr)]">
-      {visibleStatuses.map((status) => (
+      {rowStatuses.map((status) => (
         <TaskColumn
           key={status}
           title={status}
@@ -372,6 +378,18 @@ const Board: React.FC<BoardProps> = ({
       ))}
     </div>
   );
+
+  // One row unless `board_rows` splits the columns into several.
+  const renderColumns = (laneKey: string, targetMilestone?: string | null) =>
+    statusRows.length <= 1 ? (
+      renderColumnRow(laneKey, targetMilestone, statusRows[0] ?? visibleStatuses)
+    ) : (
+      <div className="flex grow flex-col gap-4">
+        {statusRows.map((rowStatuses) => (
+          <React.Fragment key={rowStatuses.join('|')}>{renderColumnRow(laneKey, targetMilestone, rowStatuses)}</React.Fragment>
+        ))}
+      </div>
+    );
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape already clears the selection for keyboard users.

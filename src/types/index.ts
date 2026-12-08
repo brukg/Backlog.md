@@ -452,6 +452,8 @@ export interface BacklogConfig {
 	browserHostname?: string;
 	/** When true, hide board columns whose status has no tasks. Columns reappear while a task is being dragged so they remain valid drop targets. Defaults to false. */
 	hideEmptyColumns?: boolean;
+	/** Board layout in rows: each inner list is one row of status columns, in order. Statuses not listed go into an extra last row. */
+	boardRows?: string[][];
 	remoteOperations?: boolean;
 	autoCommit?: boolean;
 	/** Disable all Git integration for filesystem-only projects. */

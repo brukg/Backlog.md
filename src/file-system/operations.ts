@@ -2673,6 +2673,19 @@ ${description || `Milestone: ${title}`}`,
 				case "hide_empty_columns":
 					config.hideEmptyColumns = readScalar().toLowerCase() === "true";
 					break;
+				case "board_rows": {
+					const parsed = readYamlKey(extractConfigKeyYaml(content, key, rootIndent) ?? trimmed, key);
+					const rows = "value" in parsed ? parsed.value : undefined;
+					if (
+						Array.isArray(rows) &&
+						rows.every((row) => Array.isArray(row) && row.every((name) => typeof name === "string"))
+					) {
+						config.boardRows = (rows as string[][])
+							.map((row) => row.map((name) => name.trim()).filter(Boolean))
+							.filter((row) => row.length > 0);
+					}
+					break;
+				}
 				case "default_port":
 					config.defaultPort = Number.parseInt(readScalar(), 10);
 					break;
@@ -2729,6 +2742,7 @@ ${description || `Milestone: ${title}`}`,
 			defaultEditor: config.defaultEditor,
 			autoOpenBrowser: config.autoOpenBrowser,
 			hideEmptyColumns: config.hideEmptyColumns,
+			boardRows: config.boardRows,
 			defaultPort: config.defaultPort,
 			browserHostname: config.browserHostname,
 			remoteOperations: config.remoteOperations,

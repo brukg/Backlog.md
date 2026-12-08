@@ -8,6 +8,7 @@ import {
 } from "../board.ts";
 import { type Core, createRuntimeCore } from "../core/backlog.ts";
 import type { LabelMatchMode, Milestone, Task, TaskCreateInput } from "../types/index.ts";
+import { arrangeBoardRows } from "../utils/board-rows.ts";
 import { copyToClipboard } from "../utils/clipboard.ts";
 import { areLabelSelectionsEqual, collectAvailableLabels } from "../utils/label-filter.ts";
 import {
@@ -329,6 +330,8 @@ export async function renderBoardTui(
 		startupWarning?: string;
 		dateFormat?: string;
 		hideEmptyColumns?: boolean;
+		/** Optional `board_rows` config: status columns laid out in several rows. */
+		boardRows?: string[][];
 		projectName?: string;
 		createTask?: (input: TaskCreateInput) => Promise<Task>;
 		screen?: ScreenInterface;
@@ -381,6 +384,19 @@ export async function renderBoardTui(
 		const prepareCurrentColumns = (tasks: Task[]) =>
 			prepareBoardColumns(tasks, configuredWorkflowStatuses, currentStatuses);
 		let hideEmptyColumns = options?.hideEmptyColumns ?? false;
+		const boardRows = options?.boardRows;
+		// Columns in board_rows order (row by row), so focus and move navigation follow the screen.
+		const orderColumnsByRows = (data: ColumnData[]): ColumnData[] => {
+			if (!boardRows || boardRows.length === 0) return data;
+			const byStatus = new Map(data.map((column) => [column.status, column]));
+			return arrangeBoardRows(
+				data.map((column) => column.status),
+				boardRows,
+			)
+				.flat()
+				.map((status) => byStatus.get(status))
+				.filter((column): column is ColumnData => Boolean(column));
+		};
 		let pendingSettingWrite: Promise<void> | null = null;
 		let currentCol = 0;
 		let popupOpen = false;
@@ -668,17 +684,30 @@ export async function renderBoardTui(
 
 		const createColumnViews = (data: ColumnData[]) => {
 			clearColumns();
-			const widthPercent = columnWidthFor(data.length);
+			// One row by default; with board_rows each configured row gets an equal share of the height.
+			const rowSizes = arrangeBoardRows(
+				data.map((column) => column.status),
+				boardRows,
+			).map((row) => row.length);
+			const rowHeightPercent = Math.floor(100 / rowSizes.length);
+			const placement = rowSizes.flatMap((size, rowIndex) =>
+				Array.from({ length: size }, (_, position) => ({ rowIndex, position, size })),
+			);
 			data.forEach((columnData, idx) => {
-				const left = idx * widthPercent;
-				const isLast = idx === data.length - 1;
-				const width = isLast ? `${Math.max(0, 100 - left)}%` : `${widthPercent}%`;
+				const { rowIndex, position, size } = placement[idx] ?? { rowIndex: 0, position: idx, size: data.length };
+				const widthPercent = columnWidthFor(size);
+				const left = position * widthPercent;
+				const isLastInRow = position === size - 1;
+				const width = isLastInRow ? `${Math.max(0, 100 - left)}%` : `${widthPercent}%`;
+				const top = rowIndex * rowHeightPercent;
+				const isLastRow = rowIndex === rowSizes.length - 1;
+				const height = isLastRow ? `${Math.max(0, 100 - top)}%` : `${rowHeightPercent}%`;
 				const columnBox = box({
 					parent: boardArea,
 					left: `${left}%`,
-					top: 0,
+					top: `${top}%`,
 					width,
-					height: "100%",
+					height,
 					border: { type: "line" },
 					style: { border: { fg: "gray" } },
 					label: formatColumnLabel(columnData.status, columnData.tasks.length, configuredWorkflowStatuses),
@@ -1141,9 +1170,11 @@ export async function renderBoardTui(
 				// Track every projected status, not only the rendered ones, so hiding empty
 				// columns cannot narrow the move targets or the next projection.
 				if (projectedData.length > 0) {
-					currentStatuses = projectedData.map((column) => column.status);
+					currentStatuses = orderColumnsByRows(projectedData).map((column) => column.status);
 				}
-				const dataForColumns = filterVisibleColumns(projectedData, hideEmptyColumns, Boolean(moveOp));
+				const dataForColumns = orderColumnsByRows(
+					filterVisibleColumns(projectedData, hideEmptyColumns, Boolean(moveOp)),
+				);
 
 				// If we are moving, we want to select the recruitment highlight when it is
 				// active, and the moving task's ghost otherwise
