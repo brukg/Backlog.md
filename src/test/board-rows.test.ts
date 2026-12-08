@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { Core } from "../core/backlog.ts";
-import type { BacklogConfig } from "../types/index.ts";
+import { serializeConfig } from "../file-system/config-serialization.ts";
 import { arrangeBoardRows } from "../utils/board-rows.ts";
 
 const STATUSES = ["Backlog", "To Do", "In Progress", "In Review", "Waiting", "Done"];
@@ -50,9 +50,15 @@ describe("board_rows config", () => {
 
 	it("writes board_rows back unchanged", () => {
 		const parsed = fs.parseConfig(content);
-		const serialize = (fs as unknown as { serializeConfig(config: BacklogConfig): string }).serializeConfig.bind(fs);
-		const written = serialize(parsed);
-		expect(written).toContain('board_rows: [["To Do","In Progress","Done"],["Backlog","In Review","Waiting"]]');
+		const written = serializeConfig(parsed, content, "config.yml");
+		expect(written).toContain("board_rows:");
 		expect(fs.parseConfig(written).boardRows).toEqual(ROWS);
+		const withoutRows = serializeConfig({ ...parsed, boardRows: undefined }, content, "config.yml");
+		expect(withoutRows).not.toContain("board_rows");
+	});
+
+	it("parses board_rows written as a YAML block list", () => {
+		const block = `project_name: "P"\nboard_rows:\n  - ["To Do", "In Progress", "Done"]\n  - ["Backlog", "In Review", "Waiting"]\n`;
+		expect(fs.parseConfig(block).boardRows).toEqual(ROWS);
 	});
 });
