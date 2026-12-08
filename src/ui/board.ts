@@ -386,6 +386,8 @@ export async function renderBoardTui(
 		let hideEmptyColumns = options?.hideEmptyColumns ?? false;
 		const boardRows = options?.boardRows;
 		// Columns in board_rows order (row by row), so focus and move navigation follow the screen.
+		// Column indices per board row, set when the columns are built (one row without board_rows).
+		let columnRows: number[][] = [];
 		const orderColumnsByRows = (data: ColumnData[]): ColumnData[] => {
 			if (!boardRows || boardRows.length === 0) return data;
 			const byStatus = new Map(data.map((column) => [column.status, column]));
@@ -693,6 +695,10 @@ export async function renderBoardTui(
 			const placement = rowSizes.flatMap((size, rowIndex) =>
 				Array.from({ length: size }, (_, position) => ({ rowIndex, position, size })),
 			);
+			columnRows = rowSizes.map((size, rowIndex) => {
+				const start = rowSizes.slice(0, rowIndex).reduce((sum, value) => sum + value, 0);
+				return Array.from({ length: size }, (_, position) => start + position);
+			});
 			data.forEach((columnData, idx) => {
 				const { rowIndex, position, size } = placement[idx] ?? { rowIndex: 0, position: idx, size: data.length };
 				const widthPercent = columnWidthFor(size);
@@ -1430,6 +1436,22 @@ export async function renderBoardTui(
 			if (!column) return;
 			const selected = column.list.selected ?? 0;
 			const total = column.tasks.length;
+			// With board_rows: past the last task go to the column below, above the first task to the column above.
+			const atBoundary = total <= 0 || (direction === "up" ? selected <= 0 : selected >= total - 1);
+			if (atBoundary && columnRows.length > 1) {
+				const rowIndex = columnRows.findIndex((row) => row.includes(currentCol));
+				const targetRow = columnRows[direction === "up" ? rowIndex - 1 : rowIndex + 1];
+				if (rowIndex >= 0 && targetRow && targetRow.length > 0) {
+					const position = columnRows[rowIndex]?.indexOf(currentCol) ?? 0;
+					const targetCol = targetRow[Math.min(position, targetRow.length - 1)] ?? targetRow[0];
+					const target = targetCol === undefined ? undefined : columns[targetCol];
+					if (targetCol !== undefined && target) {
+						focusColumn(targetCol, direction === "up" ? Math.max(0, target.tasks.length - 1) : 0);
+						screen.render();
+						return;
+					}
+				}
+			}
 			const navigation = resolveListBoundaryNavigation(direction, selected, total, key);
 			if (navigation === "stay") return;
 			if (navigation === "search") {
