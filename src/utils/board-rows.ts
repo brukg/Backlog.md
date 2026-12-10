@@ -1,3 +1,40 @@
+import { parse as parseYaml } from "yaml";
+
+/**
+ * Validate and normalize a parsed `board_rows` value into trimmed, non-empty rows.
+ * Returns `null` when the value is not a 2D array of strings.
+ */
+export function normalizeBoardRows(value: unknown): string[][] | null {
+	if (
+		!Array.isArray(value) ||
+		!value.every((row) => Array.isArray(row) && row.every((name) => typeof name === "string"))
+	) {
+		return null;
+	}
+	return (value as string[][])
+		.map((row) => row.map((name) => name.trim()).filter(Boolean))
+		.filter((row) => row.length > 0);
+}
+
+/**
+ * Parse a `boardRows` CLI value (`JSON` or inline `YAML` 2D array).
+ * Returns `undefined` when empty (`""` or `"[]"`) to clear, or `null` when invalid.
+ */
+export function parseBoardRowsInput(raw: string): string[][] | undefined | null {
+	const trimmed = raw.trim();
+	if (!trimmed) return undefined;
+	let parsed: unknown;
+	try {
+		parsed = parseYaml(trimmed);
+	} catch {
+		return null;
+	}
+	if (Array.isArray(parsed) && parsed.length === 0) return undefined;
+	const rows = normalizeBoardRows(parsed);
+	if (!rows || rows.length === 0) return null;
+	return rows;
+}
+
 /**
  * Split board status columns into rows according to the `board_rows` config.
  *

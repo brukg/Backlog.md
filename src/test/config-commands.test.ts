@@ -431,6 +431,55 @@ describe("Config commands", () => {
 		expect(listOutput).toContain("hideEmptyColumns: true");
 	});
 
+	it("round-trips, clears, and validates boardRows through config get/set/list", async () => {
+		const defaultGet = await $`bun ${CLI_PATH} config get boardRows`.cwd(TEST_DIR).text();
+		expect(defaultGet.trim()).toBe("");
+		const initialList = await $`bun ${CLI_PATH} config list`.cwd(TEST_DIR).text();
+		expect(initialList).toContain("boardRows: (not set)");
+
+		const rowsJson = '[["To Do","In Progress"],["Done"]]';
+		await $`bun ${CLI_PATH} config set boardRows ${rowsJson}`.cwd(TEST_DIR).quiet();
+
+		const configContent = await Bun.file(core.filesystem.configFilePath).text();
+		expect(configContent).toContain("board_rows:");
+
+		const afterSet = await $`bun ${CLI_PATH} config get boardRows`.cwd(TEST_DIR).text();
+		expect(afterSet.trim()).toBe(rowsJson);
+		const listAfterSet = await $`bun ${CLI_PATH} config list`.cwd(TEST_DIR).text();
+		expect(listAfterSet).toContain(`boardRows: ${rowsJson}`);
+
+		for (const invalid of ['["To Do"]', "[[]]", "not-an-array"]) {
+			const failed = await $`bun ${CLI_PATH} config set boardRows ${invalid}`.cwd(TEST_DIR).nothrow().quiet();
+			expect(failed.exitCode).not.toBe(0);
+			expect(failed.stderr.toString()).toContain("boardRows");
+			const preserved = await $`bun ${CLI_PATH} config get boardRows`.cwd(TEST_DIR).text();
+			expect(preserved.trim()).toBe(rowsJson);
+		}
+
+		await $`bun ${CLI_PATH} config set boardRows ${""}`.cwd(TEST_DIR).quiet();
+		expect((await $`bun ${CLI_PATH} config get boardRows`.cwd(TEST_DIR).text()).trim()).toBe("");
+		expect(await $`bun ${CLI_PATH} config list`.cwd(TEST_DIR).text()).toContain("boardRows: (not set)");
+		expect(await Bun.file(core.filesystem.configFilePath).text()).not.toContain("board_rows");
+
+		await $`bun ${CLI_PATH} config set boardRows ${rowsJson}`.cwd(TEST_DIR).quiet();
+		await $`bun ${CLI_PATH} config set boardRows ${"[]"}`.cwd(TEST_DIR).quiet();
+		expect((await $`bun ${CLI_PATH} config get boardRows`.cwd(TEST_DIR).text()).trim()).toBe("");
+		expect(await $`bun ${CLI_PATH} config list`.cwd(TEST_DIR).text()).toContain("boardRows: (not set)");
+		expect(await Bun.file(core.filesystem.configFilePath).text()).not.toContain("board_rows");
+	});
+
+	it("exposes boardRows in board --help and config set --help", async () => {
+		const boardHelp = await $`bun ${CLI_PATH} board --help`.cwd(TEST_DIR).text();
+		const boardViewHelp = await $`bun ${CLI_PATH} board view --help`.cwd(TEST_DIR).text();
+		const configSetHelp = await $`bun ${CLI_PATH} config set --help`.cwd(TEST_DIR).text();
+
+		for (const helpOutput of [boardHelp, boardViewHelp]) {
+			expect(helpOutput).toContain("board_rows");
+			expect(helpOutput).toContain("boardRows");
+		}
+		expect(configSetHelp).toContain("boardRows");
+	});
+
 	it("parses block-style YAML sequences identically to inline arrays for list keys", () => {
 		const inline = core.filesystem.parseConfig(
 			'project_name: "P"\nstatuses: ["To Do", "Done"]\nlabels: ["a", "b"]\ntypes: ["bug", "epic"]\npriorities: ["Critical", "Low"]\n',
@@ -485,6 +534,7 @@ describe("Config commands", () => {
 		const setKeys = unknownSet.stderr.toString().match(/Available keys: .*/)?.[0];
 		expect(getKeys).toBeDefined();
 		expect(setKeys).toEqual(getKeys);
+		expect(getKeys).toContain("boardRows");
 	});
 
 	it("surfaces milestones in config get/list from milestone files", async () => {

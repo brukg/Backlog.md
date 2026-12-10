@@ -91,6 +91,7 @@ import { viewTaskEnhanced } from "./ui/task-viewer-with-search.ts";
 import { scrollableViewer } from "./ui/tui.ts";
 import { type AgentSelectionValue, processAgentSelection } from "./utils/agent-selection.ts";
 import { normalizeProjectBacklogDirectory } from "./utils/backlog-directory.ts";
+import { parseBoardRowsInput } from "./utils/board-rows.ts";
 import { REMOTE_ACCESS_WARNING } from "./utils/browser-host.ts";
 import { launchBrowser } from "./utils/browser-launch.ts";
 import { CLEANUP_AGE_OPTIONS } from "./utils/cleanup-age.ts";
@@ -187,6 +188,7 @@ const CONFIG_GET_KEYS = [
 	"maxColumnWidth",
 	"defaultPort",
 	"autoOpenBrowser",
+	"boardRows",
 	"remoteOperations",
 	"autoCommit",
 	"filesystemOnly",
@@ -204,6 +206,7 @@ const CONFIG_SET_KEYS = [
 	"dateFormat",
 	"maxColumnWidth",
 	"autoOpenBrowser",
+	"boardRows",
 	"defaultPort",
 	"remoteOperations",
 	"autoCommit",
@@ -4740,7 +4743,11 @@ function addBoardOptions(cmd: Command) {
 	return cmd
 		.option("-l, --layout <layout>", "board layout (horizontal|vertical)", "horizontal")
 		.option("--vertical", "use vertical layout (shortcut for --layout vertical)")
-		.option("-m, --milestones", "group tasks by milestone");
+		.option("-m, --milestones", "group tasks by milestone")
+		.addHelpText(
+			"after",
+			'\nConfiguration:\n  board_rows (config key: boardRows) splits status columns across multiple rows\n  in TUI and browser boards. Example:\n    backlog config set boardRows \'[["To Do","In Progress"],["Done"]]\'\n',
+		);
 }
 
 async function handleBoardView(options: { layout?: string; vertical?: boolean; milestones?: boolean }) {
@@ -5540,7 +5547,7 @@ agentsCmd
 
 // Config command group
 const CONFIG_AVAILABLE_KEYS =
-	"Available keys: defaultEditor, projectName, defaultAssignee, defaultStatus, statuses, decisionStatuses, labels, priorities, types, projects, milestones, definitionOfDone, dateFormat, maxColumnWidth, defaultPort, autoOpenBrowser, hideEmptyColumns, remoteOperations, autoCommit, filesystemOnly, bypassGitHooks, zeroPaddedIds, checkActiveBranches, activeBranchDays";
+	"Available keys: defaultEditor, projectName, defaultAssignee, defaultStatus, statuses, decisionStatuses, labels, priorities, types, projects, milestones, definitionOfDone, dateFormat, maxColumnWidth, defaultPort, autoOpenBrowser, hideEmptyColumns, boardRows, remoteOperations, autoCommit, filesystemOnly, bypassGitHooks, zeroPaddedIds, checkActiveBranches, activeBranchDays";
 
 const configCmd = addHelpSchema(program.command("config"), {
 	reads: "Project Backlog.md configuration",
@@ -5714,6 +5721,9 @@ addHelpSchema(configCmd.command("get <key>"), {
 				case "hideEmptyColumns":
 					console.log(config.hideEmptyColumns?.toString() || "false");
 					break;
+				case "boardRows":
+					console.log(config.boardRows?.length ? JSON.stringify(config.boardRows) : "");
+					break;
 				case "remoteOperations":
 					console.log(config.remoteOperations?.toString() || "");
 					break;
@@ -5757,6 +5767,7 @@ addHelpSchema(configCmd.command("set <key> <value>"), {
 		'backlog config set defaultEditor "code --wait"',
 		"backlog config set autoCommit true",
 		'backlog config set defaultAssignee "@alice,@bob"',
+		'backlog config set boardRows \'[["To Do","In Progress"],["Done"]]\'',
 	],
 })
 	.description("set a configuration value")
@@ -5832,6 +5843,17 @@ addHelpSchema(configCmd.command("set <key> <value>"), {
 						console.error("hideEmptyColumns must be true or false");
 						process.exit(1);
 					}
+					break;
+				}
+				case "boardRows": {
+					const parsed = parseBoardRowsInput(value);
+					if (parsed === null) {
+						console.error(
+							'boardRows must be a JSON/YAML array of status rows (e.g. \'[["To Do","In Progress"],["Done"]]\'), or empty to clear',
+						);
+						process.exit(1);
+					}
+					config.boardRows = parsed;
 					break;
 				}
 				case "defaultPort": {
@@ -6014,6 +6036,7 @@ addHelpSchema(configCmd.command("list"), {
 			console.log(`  maxColumnWidth: ${config.maxColumnWidth || "(not set)"}`);
 			console.log(`  autoOpenBrowser: ${config.autoOpenBrowser ?? "(not set)"}`);
 			console.log(`  hideEmptyColumns: ${config.hideEmptyColumns ?? "(not set)"}`);
+			console.log(`  boardRows: ${config.boardRows?.length ? JSON.stringify(config.boardRows) : "(not set)"}`);
 			console.log(`  defaultPort: ${config.defaultPort ?? "(not set)"}`);
 			console.log(`  remoteOperations: ${config.remoteOperations ?? "(not set)"}`);
 			console.log(`  autoCommit: ${config.autoCommit ?? "(not set)"}`);

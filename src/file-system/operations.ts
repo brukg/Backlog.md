@@ -38,6 +38,7 @@ import {
 	resolveBacklogDirectory,
 	resolveBacklogDirectoryFromRootConfig,
 } from "../utils/backlog-directory.ts";
+import { normalizeBoardRows } from "../utils/board-rows.ts";
 import { normalizeBrowserHostname } from "../utils/browser-host.ts";
 import { decisionIdKey, decisionIdsEqual, findDecisionById } from "../utils/decision-id.ts";
 import {
@@ -2675,14 +2676,9 @@ ${description || `Milestone: ${title}`}`,
 					break;
 				case "board_rows": {
 					const parsed = readYamlKey(extractConfigKeyYaml(content, key, rootIndent) ?? trimmed, key);
-					const rows = "value" in parsed ? parsed.value : undefined;
-					if (
-						Array.isArray(rows) &&
-						rows.every((row) => Array.isArray(row) && row.every((name) => typeof name === "string"))
-					) {
-						config.boardRows = (rows as string[][])
-							.map((row) => row.map((name) => name.trim()).filter(Boolean))
-							.filter((row) => row.length > 0);
+					const rows = "value" in parsed ? normalizeBoardRows(parsed.value) : null;
+					if (rows) {
+						config.boardRows = rows;
 					}
 					break;
 				}
